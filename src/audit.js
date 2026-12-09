@@ -25,7 +25,7 @@ export function sha256Hex(text) {
  * @returns record with planHash (sha256 of canonical plan+feed) and
  *   recordHash (sha256 over the whole record, the value anchored on-chain).
  */
-export function buildAuditRecord({ feed, plan, verdict }) {
+export function buildAuditRecord({ feed, plan, verdict, intent = null }) {
   const planHash = sha256Hex(
     canonicalJson({
       feedTick: feed.tick,
@@ -38,12 +38,18 @@ export function buildAuditRecord({ feed, plan, verdict }) {
   );
   const record = {
     agent: "StockGuard Agent",
-    version: "0.1.0",
+    version: "0.2.0",
     feedSource: feed.source,
     feedNetwork: feed.network,
     feedTick: feed.tick,
     asOf: feed.asOf,
     planHash,
+    // Provenance for natural-language requests: the exact words the human
+    // typed and every parser warning. Covered by recordHash below, so the
+    // request cannot be quietly rewritten after the decision.
+    intent: intent
+      ? { text: intent.text, warnings: intent.warnings ?? [] }
+      : null,
     accepted: verdict.accepted,
     violations: verdict.violations,
     memo: plan.memo,

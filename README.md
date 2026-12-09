@@ -10,10 +10,12 @@ Built for Base Stocks Maxxing Season, Agentic Stock Finance track. Runs on Base 
 node scripts/demo.mjs
 ```
 
-Two scenarios, back to back:
+Four scenarios, back to back:
 
 1. **Compliant plan → ACCEPTED.** A $4,836.55 book (10 NVDAc + 5 SPYc) is re-planned to NVDAc 30% / AAPLc 25% / SPYc 20% — inside every cap, with a 25% cash buffer.
 2. **Aggressive plan → REFUSED.** A 90%-in-NVDAc plan is rejected by three guardrails at once: single-name cap (35%), total equity cap (80%), per-plan turnover cap (50%). The refusal, with machine-readable reasons, is the safety evidence.
+3. **Asked in plain words → ACCEPTED.** *"Put 30% in NVDA and 25% in Apple, keep SPY at 20%"* is parsed into the same plan as scenario 1 — same plan hash, but the record hash differs because the exact words are stored in the audit record.
+4. **Plain words, still refused.** *"go all in on NVDA"* is parsed faithfully to 100% — and refused by the same three caps. Natural language is an input format, not a bypass.
 
 Every decision — accept *and* refuse — is hashed into an audit record and anchored on Base Sepolia through the `PlanAudit` contract, so the plan you see is provably the plan the agent produced.
 
@@ -22,9 +24,13 @@ Every decision — accept *and* refuse — is hashed into an audit record and an
 | Step | What happens |
 |---|---|
 | 1. Read feed | Prices for NVDAc, AAPLc, MSFTc, TSLAc, SPYc from a testnet feed (see honesty note below) |
-| 2. Plan | Target weights, per-symbol notional deltas, and a plain-language risk memo |
+| 2. Plan | Target weights (set directly or parsed from a plain-language request), per-symbol notional deltas, and a risk memo stating concentration (largest name, top-two share, effective names/HHI), the cash buffer in USD, and the biggest single move |
 | 3. Guardrail check | Hard caps: ≤35% single name, ≤80% total stock exposure, ≤50% one-way turnover per plan, allowlist only, US-jurisdiction requests refused outright |
-| 4. Audit | SHA-256 hash of plan + verdict, anchored on Base Sepolia (`contracts/PlanAudit.sol`) |
+| 4. Audit | SHA-256 hash of plan + verdict (plus the exact request text for plain-language asks), anchored on Base Sepolia (`contracts/PlanAudit.sol`) |
+
+## Ask in plain words
+
+`runAgentFromText` accepts requests like *"Put 30% in NVDA and 25% in Apple, keep SPY at 20%"*, *"NVDA: 0.3"*, *"equal weight NVDA, AAPL and SPY"*, or *"semua ke Tesla"*. The parser (`src/intent.js`) is a fixed alias table plus explicit patterns — deterministic, no ML. Anything it cannot read becomes a warning in the audit record, never a silent guess: a symbol mentioned without a weight is left out and flagged, "keep X" resolves to X's current weight (0 with a warning if X is not held), and an over-100% ask is passed through so the guardrails refuse it on the record.
 
 ## What it deliberately does not do
 
@@ -39,7 +45,7 @@ The bundled feed is a **mock testnet feed** (`MOCK_TESTNET_FEED`): prices are ge
 ## Run it
 
 ```bash
-npm test          # 13 tests, node:test, zero dependencies
+npm test          # 27 tests, node:test, zero dependencies
 node scripts/demo.mjs
 ```
 
@@ -54,18 +60,20 @@ STOCKGUARD_KEY_FILE=/path/to/testnet-key.txt node scripts/anchor.mjs --deploy
 
 ```
 src/feed.js         mock testnet price feed (deterministic, labeled)
-src/planner.js      valuation + allocation plan + risk memo
+src/intent.js       plain-language request -> target weights (deterministic parser)
+src/planner.js      valuation + allocation plan + risk memo (concentration, cash buffer, biggest move)
 src/guardrails.js   hard caps; accept/refuse with reason codes
 src/audit.js        canonical hashing of plan + decision
 src/agent.js        one planning cycle: feed -> plan -> verdict -> audit
 contracts/PlanAudit.sol   Base Sepolia audit anchor (no funds, no trading)
-scripts/demo.mjs    the two demo scenarios
+scripts/demo.mjs    the four demo scenarios
 scripts/anchor.mjs  deploy + anchor decisions on Base Sepolia
-test/               13 tests covering feed, planner, guardrails, audit
+test/               27 tests covering feed, intent parser, planner, guardrails, audit
 ```
 
 ## Status
 
-Day 1 (8 Dec 2026): core agent, guardrails, audit hashing, contract + anchor script prepared; 13/13 tests green. On-chain anchoring and the static demo page land next, ahead of the 12 Dec 2026 submission deadline.
+Day 1 (8 Dec 2026): core agent, guardrails, audit hashing, contract + anchor script prepared; 13/13 tests green.
+Day 2 (9 Dec 2026): plain-language intent parser (`runAgentFromText`), risk memo with concentration/cash-buffer/biggest-move facts, request text recorded in the audit record; 27/27 tests green. Base Sepolia anchoring wallet funded with testnet ETH. On-chain anchoring and the static demo page land next, ahead of the 12 Dec 2026 submission deadline.
 
 Not financial advice. Testnet only.

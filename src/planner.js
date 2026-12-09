@@ -70,22 +70,92 @@ export function buildPlan({ positions, prices, targetWeights, jurisdiction }) {
   const equityWeight = round4(
     Object.values(targetWeights).reduce((a, b) => a + b, 0),
   );
-  const largest = Object.entries(targetWeights).sort((a, b) => b[1] - a[1])[0];
+  const ranked = Object.entries(targetWeights).sort((a, b) => b[1] - a[1]);
+  const largest = ranked[0];
 
-  const memo = [
+  // --- Risk facts (structured, so the memo and any UI quote the same numbers)
+  const topWeight = largest ? round4(largest[1]) : 0;
+  const topTwoWeight = round4(ranked.slice(0, 2).reduce((a, [, w]) => a + w, 0));
+  // Herfindahl index over the STOCK SLEEVE (weights normalized by total
+  // stock exposure, so the cash buffer does not dilute the reading):
+  // 1.0 = one name holds the whole sleeve. Reported with the effective
+  // number of names (1/HHI), which reads plainly: ~3 means the sleeve
+  // behaves like three equal positions.
+  const hhi =
+    equityWeight > 0
+      ? round4(ranked.reduce((a, [, w]) => a + (w / equityWeight) ** 2, 0))
+      : 0;
+  const effectiveNames = hhi > 0 ? round2(1 / hhi) : 0;
+  const concentration =
+    ranked.length === 0
+      ? "no positions"
+      : effectiveNames >= 4
+        ? "spread out"
+        : effectiveNames >= 2.5
+          ? "moderate"
+          : "concentrated";
+  const cashBufferWeight = round4(1 - equityWeight);
+  const cashBufferUsd = round2(cashBufferWeight * totalUsd);
+
+  let largestChange = null;
+  let changedCount = 0;
+  for (const [symbol, d] of Object.entries(deltas)) {
+    if (d.action !== "HOLD") changedCount++;
+    if (!largestChange || Math.abs(d.deltaUsd) > Math.abs(largestChange.deltaUsd)) {
+      largestChange = {
+        symbol,
+        fromWeight: d.currentWeight,
+        toWeight: d.targetWeight,
+        deltaUsd: d.deltaUsd,
+        action: d.action,
+      };
+    }
+  }
+
+  const risk = {
+    equityWeight,
+    topName: largest ? largest[0] : null,
+    topWeight,
+    topTwoWeight,
+    hhi,
+    effectiveNames,
+    concentration,
+    cashBufferWeight,
+    cashBufferUsd,
+    largestChange,
+    changedCount,
+    positionCount: ranked.length,
+  };
+
+  const pct = (w) => `${(w * 100).toFixed(1)}%`;
+  const memoParts = [
     `Portfolio $${totalUsd.toFixed(2)} across ${Object.keys(positions).length} position(s).`,
-    `Target stock exposure ${(equityWeight * 100).toFixed(1)}%; cash buffer ${((1 - equityWeight) * 100).toFixed(1)}%.`,
-    largest
-      ? `Largest target: ${largest[0]} at ${(largest[1] * 100).toFixed(1)}%.`
-      : "No target positions requested.",
-    "This is a plan for human review. StockGuard does not execute trades.",
-  ].join(" ");
+    `Target stock exposure ${pct(equityWeight)}; cash buffer $${cashBufferUsd.toFixed(2)} (${pct(cashBufferWeight)}) stays out of stocks.`,
+  ];
+  if (largest) {
+    const sleeveShare = equityWeight > 0 ? topWeight / equityWeight : 0;
+    memoParts.push(
+      `Concentration: largest target ${largest[0]} at ${pct(topWeight)} of the portfolio (${pct(sleeveShare)} of the stock sleeve), top two ${pct(topTwoWeight)} combined — ${concentration} (≈${effectiveNames.toFixed(1)} effective names, HHI ${hhi.toFixed(2)}).`,
+    );
+  } else {
+    memoParts.push("No target positions requested.");
+  }
+  if (largestChange && largestChange.action !== "HOLD") {
+    memoParts.push(
+      `Biggest move: ${largestChange.symbol} ${pct(largestChange.fromWeight)} -> ${pct(largestChange.toWeight)} (${largestChange.action} $${Math.abs(largestChange.deltaUsd).toFixed(2)}); ${changedCount} position(s) change.`,
+    );
+  } else {
+    memoParts.push("No position changes: the plan holds the current book.");
+  }
+  memoParts.push("This is a plan for human review. StockGuard does not execute trades.");
+  const memo = memoParts.join(" ");
 
   return {
     portfolioUsd: totalUsd,
     currentWeights,
     targetWeights,
     deltas,
+    risk,
     jurisdiction,
     memo,
   };
