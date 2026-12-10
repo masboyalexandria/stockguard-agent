@@ -4,6 +4,16 @@
 
 Built for Base Stocks Maxxing Season, Agentic Stock Finance track. Runs on Base Sepolia testnet.
 
+**Live demo:** https://masboyalexandria.github.io/stockguard-agent/ — the two anchored decisions below, with risk memos and explorer links.
+
+**On-chain proof (Base Sepolia, `PlanAudit` contract [`0x384AEd2Dd42805f8Ff2918759dc1f60677964A2B`](https://sepolia.basescan.org/address/0x384AEd2Dd42805f8Ff2918759dc1f60677964A2B)):**
+
+- Deploy tx: [`0xdd8ee4b400c9daa2b259eace9b1e2acd4ad74c29e641d8616d5a1c93bb3f815f`](https://sepolia.basescan.org/tx/0xdd8ee4b400c9daa2b259eace9b1e2acd4ad74c29e641d8616d5a1c93bb3f815f)
+- *"Put 30% in NVDA and 25% in Apple, keep SPY at 20%"* → **ACCEPTED**, anchor tx [`0x380b28ac910b02ae03a52a00d779299a50a9ca2b8af07eda70ea16d8aa2c1231`](https://sepolia.basescan.org/tx/0x380b28ac910b02ae03a52a00d779299a50a9ca2b8af07eda70ea16d8aa2c1231), recordHash `b8060ea4d51fac5ad3c0e5b8fa9c666bf5fcb26bedad5665830c28612a0563b0`
+- *"go all in on NVDA"* → **REFUSED** (3 caps), anchor tx [`0x62455d3eb2cdd6a06898cce646483cad2e296628cf9b420dc6667baa71698b1a`](https://sepolia.basescan.org/tx/0x62455d3eb2cdd6a06898cce646483cad2e296628cf9b420dc6667baa71698b1a), recordHash `2ddf3583e1672732ef6bd9f299f9ca28bd0328433dc6e5eeba3e88b6af316750`
+
+Both on-chain records were read back from the contract and match the local hashes (`deployments/anchors.json`).
+
 ## See it in 10 seconds
 
 ```bash
@@ -74,6 +84,7 @@ test/               27 tests covering feed, intent parser, planner, guardrails, 
 ## Status
 
 Day 1 (8 Dec 2026): core agent, guardrails, audit hashing, contract + anchor script prepared; 13/13 tests green.
-Day 2 (9 Dec 2026): plain-language intent parser (`runAgentFromText`), risk memo with concentration/cash-buffer/biggest-move facts, request text recorded in the audit record; 27/27 tests green. Base Sepolia anchoring wallet funded with testnet ETH. On-chain anchoring and the static demo page land next, ahead of the 12 Dec 2026 submission deadline.
+Day 2 (9 Dec 2026): plain-language intent parser (`runAgentFromText`), risk memo with concentration/cash-buffer/biggest-move facts, request text recorded in the audit record; 27/27 tests green. Base Sepolia anchoring wallet funded with testnet ETH.
+Day 3 (10 Dec 2026): `PlanAudit` deployed on Base Sepolia and both natural-language demo decisions anchored (one accepted, one refused), on-chain records read back and verified against local hashes; static demo page published on GitHub Pages; 27/27 tests green.
 
 Not financial advice. Testnet only.

@@ -9,13 +9,14 @@
 // Without --contract (or a saved deployments/base-sepolia.json), pass
 // --deploy to deploy contracts/PlanAudit.sol first (compiled with solc).
 //
-// Day-1 status (8 Dec 2026): script prepared; live anchoring runs on
-// 10 Dec per the build plan. Requires: npm i ethers solc (dev only).
+// Day-3 (10 Dec 2026): live anchoring on Base Sepolia. Anchors the two
+// natural-language demo decisions (one accepted, one refused).
+// Requires: npm i ethers solc (dev only).
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent } from "../src/agent.js";
+import { runAgentFromText } from "../src/agent.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RPC = process.env.BASE_SEPOLIA_RPC ?? "https://sepolia.base.org";
@@ -60,38 +61,45 @@ async function main() {
   }
 
   const { abi, bytecode } = await compilePlanAudit();
+  let deployTx = null;
   if (!contractAddress) {
     if (!args.includes("--deploy")) {
       throw new Error("no contract known: pass --deploy or --contract 0x...");
     }
     const factory = new ethers.ContractFactory(abi, bytecode, wallet);
     const contract = await factory.deploy();
-    await contract.waitForDeployment();
+    const deployReceipt = await contract.deploymentTransaction().wait();
+    deployTx = deployReceipt.hash;
     contractAddress = await contract.getAddress();
     mkdirSync(dirname(DEPLOY_FILE), { recursive: true });
     writeFileSync(
       DEPLOY_FILE,
-      JSON.stringify({ contract: contractAddress, network: "base-sepolia", deployedBy: wallet.address }, null, 2),
+      JSON.stringify(
+        { contract: contractAddress, network: "base-sepolia", deployedBy: wallet.address, deployTx },
+        null,
+        2,
+      ),
     );
-    console.log(`PlanAudit deployed: ${contractAddress}`);
+    console.log(`PlanAudit deployed: ${contractAddress} tx=${deployTx}`);
   }
 
   const audit = new ethers.Contract(contractAddress, abi, wallet);
 
-  // The two demo scenarios: one compliant plan, one guardrail refusal.
+  // The two natural-language demo decisions: one accepted, one refused.
   // Both decisions are anchored — refusals are evidence too.
+  const book = { NVDAc: 10, SPYc: 5 };
   const scenarios = [
     {
-      name: "compliant-plan",
-      positions: { NVDAc: 10, SPYc: 5 },
-      targetWeights: { NVDAc: 0.3, AAPLc: 0.25, SPYc: 0.2 },
+      name: "natural-language-accepted",
+      positions: book,
+      text: "Put 30% in NVDA and 25% in Apple, keep SPY at 20%",
       jurisdiction: "ID",
       tick: 12,
     },
     {
-      name: "guardrail-refusal",
-      positions: { NVDAc: 10, SPYc: 5 },
-      targetWeights: { NVDAc: 0.9 },
+      name: "natural-language-refused",
+      positions: book,
+      text: "go all in on NVDA",
       jurisdiction: "ID",
       tick: 12,
     },
@@ -99,7 +107,7 @@ async function main() {
 
   const results = [];
   for (const s of scenarios) {
-    const { verdict, audit: record } = runAgent(s);
+    const { verdict, audit: record } = runAgentFromText(s);
     const tx = await audit.anchor(
       "0x" + record.recordHash,
       "0x" + record.planHash,
@@ -108,11 +116,33 @@ async function main() {
     );
     const receipt = await tx.wait();
     console.log(`${s.name}: accepted=${verdict.accepted} tx=${receipt.hash}`);
-    results.push({ scenario: s.name, accepted: verdict.accepted, tx: receipt.hash, recordHash: record.recordHash });
+    results.push({
+      scenario: s.name,
+      request: s.text,
+      accepted: verdict.accepted,
+      tx: receipt.hash,
+      recordHash: record.recordHash,
+      planHash: record.planHash,
+      feedTick: record.feedTick,
+    });
+  }
+
+  // Read back the on-chain records and verify they match the local hashes.
+  const count = Number(await audit.decisionCount());
+  for (let i = 0; i < results.length; i++) {
+    const onchain = await audit.getDecision(count - results.length + i);
+    const match =
+      onchain.recordHash.toLowerCase() === "0x" + results[i].recordHash.toLowerCase() &&
+      onchain.planHash.toLowerCase() === "0x" + results[i].planHash.toLowerCase() &&
+      onchain.accepted === results[i].accepted;
+    console.log(`verify ${results[i].scenario}: onchainMatch=${match}`);
+    if (!match) throw new Error(`on-chain record mismatch for ${results[i].scenario}`);
+    results[i].onchainMatch = true;
+    results[i].onchainIndex = count - results.length + i;
   }
 
   const outFile = join(root, "deployments", "anchors.json");
-  writeFileSync(outFile, JSON.stringify({ contract: contractAddress, anchors: results }, null, 2));
+  writeFileSync(outFile, JSON.stringify({ contract: contractAddress, deployTx, anchors: results }, null, 2));
   console.log(`wrote ${outFile}`);
 }
 
