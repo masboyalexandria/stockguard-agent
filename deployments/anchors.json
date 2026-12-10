@@ -23,6 +23,20 @@
       "feedTick": 12,
       "onchainMatch": true,
       "onchainIndex": 1
+    },
+    {
+      "scenario": "builder-code-attribution-reanchor",
+      "request": "Put 30% in NVDA and 25% in Apple, keep SPY at 20%",
+      "accepted": true,
+      "tx": "0xfd0c14238c79c6cd5e14e8da692ac7ecc1e642a4e8651ae1d8f7aeaeac165665",
+      "recordHash": "b8060ea4d51fac5ad3c0e5b8fa9c666bf5fcb26bedad5665830c28612a0563b0",
+      "planHash": "8539d8d1fe0fdf3219a434af239c24ed3c7113d9fc4c2049c89a811a174f3400",
+      "feedTick": 12,
+      "onchainMatch": true,
+      "onchainIndex": 2,
+      "builderCode": "bc_vvqoqfbd",
+      "note": "ERC-8021 Builder Code attribution re-anchor of index 0; decisionCount=3 verified 11 Dec 2026"
     }
-  ]
+  ],
+  "decisionCount": 3
 }
